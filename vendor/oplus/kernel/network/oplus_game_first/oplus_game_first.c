@@ -309,7 +309,7 @@ static void oplus_game_first_udp_recvmsg(void *data, struct sock *sk)
 			game_thread_info.tgid = s_test_tgid;
 			game_thread_info.pid = s_test_pid;
 			LOGK("s_test_mode,uid=%u,tgid=%u,pid=%u,s_last_tgid=%d,s_last_pid=%d",
-				s_game_uid, s_test_tgid, s_test_pid, s_last_tgid, s_last_tgid);
+				s_game_uid, s_test_tgid, s_test_pid, s_last_tgid, s_last_pid);
 			oplus_game_first_send_netlink_msg(OPLUS_GAME_FIRST_MSG_REPORT_THREAD_INFO, (char*)&game_thread_info, sizeof(game_thread_info));
 		}
 
@@ -337,7 +337,7 @@ static void oplus_game_first_udp_recvmsg(void *data, struct sock *sk)
 
 		if (!s_last_tgid && !s_last_pid) {
 			LOGK("udp_msg hook:task=%s,tgid=%u,pid=%u,s_last_tgid=%d,s_last_pid=%d",
-				task->comm, task->tgid, task->pid, s_last_tgid, s_last_tgid);
+				task->comm, task->tgid, task->pid, s_last_tgid, s_last_pid);
 			game_thread_info.uid = s_game_uid;
 			game_thread_info.tgid = task->tgid;
 			game_thread_info.pid = task->pid;
@@ -399,7 +399,7 @@ static void oplus_game_first_net_dev_queue(void *data, struct sk_buff *skb) {
 	#ifdef CONFIG_ANDROID_VENDOR_OEM_DATA
 	if (s_tx_first && (sk->android_oem_data1 == DPI_ID_TMGP_SGAME_STREAM_GAME_DATA)) {
 	#else
-	if (s_tx_first && (!(s_game_uid)) && (sk->sk_uid.val == s_game_uid)) {
+	if (s_tx_first && s_game_uid && (sk->sk_uid.val == s_game_uid)) {
 	#endif
 		skb->priority = GAME_SKB_PRIORITY;
 	}
@@ -445,7 +445,7 @@ static unsigned int oplus_tx_class_postrouting_hook(void *priv, struct sk_buff *
 	#ifdef CONFIG_ANDROID_VENDOR_OEM_DATA
 	if (s_tx_first && (sk->android_oem_data1 == DPI_ID_TMGP_SGAME_STREAM_GAME_DATA)) {
 	#else
-	if (s_tx_first && (!s_game_uid) && (sk->sk_uid.val == s_game_uid)) {
+	if (s_tx_first && s_game_uid && (sk->sk_uid.val == s_game_uid)) {
 	#endif
 		skb->priority = GAME_SKB_PRIORITY;
 	}
@@ -468,7 +468,7 @@ static unsigned int oplus_rx_thread_info_output_hook(void *priv, struct sk_buff 
 			game_thread_info.tgid = s_test_tgid;
 			game_thread_info.pid = s_test_pid;
 			LOGK("s_test_mode,uid=%u,tgid=%u,pid=%u,s_last_tgid=%d,s_last_pid=%d",
-				s_game_uid, s_test_tgid, s_test_pid, s_last_tgid, s_last_tgid);
+				s_game_uid, s_test_tgid, s_test_pid, s_last_tgid, s_last_pid);
 			oplus_game_first_send_netlink_msg(OPLUS_GAME_FIRST_MSG_REPORT_THREAD_INFO, (char*)&game_thread_info, sizeof(game_thread_info));
 		}
 
@@ -494,7 +494,7 @@ static unsigned int oplus_rx_thread_info_output_hook(void *priv, struct sk_buff 
 
 			if (!s_last_tgid && !s_last_pid) {
 				LOGK("output hook:task=%s,tgid=%u,pid=%u,s_last_tgid=%d,s_last_pid=%d",
-					task->comm, task->tgid, task->pid, s_last_tgid, s_last_tgid);
+					task->comm, task->tgid, task->pid, s_last_tgid, s_last_pid);
 
 				game_thread_info.uid = s_game_uid;
 				game_thread_info.tgid = task->tgid;
