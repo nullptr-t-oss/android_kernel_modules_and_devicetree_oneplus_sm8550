@@ -390,16 +390,21 @@ static void oplus_game_first_netlink_exit(void)
 
 #ifdef TRACE_FUNC_ON
 static void oplus_game_first_net_dev_queue(void *data, struct sk_buff *skb) {
-	struct sock *sk = skb_to_full_sk(skb);
+	struct sock *sk;
 
+	if (!s_tx_first) {
+		return;
+	}
+
+	sk = skb_to_full_sk(skb);
 	if (!sk) {
 		return;
 	}
 
 	#ifdef CONFIG_ANDROID_VENDOR_OEM_DATA
-	if (s_tx_first && (sk->android_oem_data1 == DPI_ID_TMGP_SGAME_STREAM_GAME_DATA)) {
+	if (sk->android_oem_data1 == DPI_ID_TMGP_SGAME_STREAM_GAME_DATA) {
 	#else
-	if (s_tx_first && s_game_uid && (sk->sk_uid.val == s_game_uid)) {
+	if (s_game_uid && (sk->sk_uid.val == s_game_uid)) {
 	#endif
 		skb->priority = GAME_SKB_PRIORITY;
 	}
@@ -437,15 +442,19 @@ static unsigned int oplus_tx_class_postrouting_hook(void *priv, struct sk_buff *
 {
 	struct sock *sk;
 
+	if (!s_tx_first) {
+		return NF_ACCEPT;
+	}
+
 	sk = skb_to_full_sk(skb);
 	if (!sk) {
 		return NF_ACCEPT;
 	}
 
 	#ifdef CONFIG_ANDROID_VENDOR_OEM_DATA
-	if (s_tx_first && (sk->android_oem_data1 == DPI_ID_TMGP_SGAME_STREAM_GAME_DATA)) {
+	if (sk->android_oem_data1 == DPI_ID_TMGP_SGAME_STREAM_GAME_DATA) {
 	#else
-	if (s_tx_first && s_game_uid && (sk->sk_uid.val == s_game_uid)) {
+	if (s_game_uid && (sk->sk_uid.val == s_game_uid)) {
 	#endif
 		skb->priority = GAME_SKB_PRIORITY;
 	}
@@ -456,11 +465,6 @@ static unsigned int oplus_tx_class_postrouting_hook(void *priv, struct sk_buff *
 static unsigned int oplus_rx_thread_info_output_hook(void *priv, struct sk_buff *skb, const struct nf_hook_state *state) {
 	struct sock *sk;
 	struct game_thread_info_st game_thread_info;
-
-	sk = skb_to_full_sk(skb);
-	if (!sk) {
-		return NF_ACCEPT;
-	}
 
 	if (s_test_mode) {
 		if (s_game_uid && s_test_tgid && s_test_pid) {
@@ -475,42 +479,49 @@ static unsigned int oplus_rx_thread_info_output_hook(void *priv, struct sk_buff 
 		return NF_ACCEPT;
 	}
 
-	if (!s_battle_flag || !s_game_alive) {
+	if (!s_battle_flag || !s_game_alive || !s_rx_first || !in_task()) {
 		return NF_ACCEPT;
 	}
 
-	if (s_rx_first && in_task()) {
-		#ifdef CONFIG_ANDROID_VENDOR_OEM_DATA
-		if (sk->android_oem_data1 == DPI_ID_TMGP_SGAME_STREAM_GAME_DATA) {
-			struct task_struct *task = current;
-			if(task == NULL) {
-				return NF_ACCEPT;
-			}
-
-			if (strnstr(task->comm, GAME_THREAD_NAME, 5) == 0) {
-				LOGK("task name not match, return");
-				return NF_ACCEPT;
-			}
-
-			if (!s_last_tgid && !s_last_pid) {
-				LOGK("output hook:task=%s,tgid=%u,pid=%u,s_last_tgid=%d,s_last_pid=%d",
-					task->comm, task->tgid, task->pid, s_last_tgid, s_last_pid);
-
-				game_thread_info.uid = s_game_uid;
-				game_thread_info.tgid = task->tgid;
-				game_thread_info.pid = task->pid;
-				s_last_tgid = task->tgid;
-				s_last_pid = task->pid;
-				oplus_game_first_send_netlink_msg(OPLUS_GAME_FIRST_MSG_REPORT_THREAD_INFO, (char*)&game_thread_info, sizeof(game_thread_info));
-			} else if ((s_last_tgid != task->tgid) || (s_last_pid != task->pid)) {
-				LOGK("warning:output hook:task=%s,tgid=%u,pid=%u,s_last_tgid=%d,s_last_pid=%d",
-					task->comm, task->tgid, task->pid, s_last_tgid, s_last_pid);
-				s_last_tgid = task->tgid;
-				s_last_pid = task->pid;
-			}
-		}
-		#endif
+	sk = skb_to_full_sk(skb);
+	if (!sk) {
+		return NF_ACCEPT;
 	}
+
+	#ifdef CONFIG_ANDROID_VENDOR_OEM_DATA
+	if (sk->android_oem_data1 == DPI_ID_TMGP_SGAME_STREAM_GAME_DATA) {
+		struct task_struct *task = current;
+		int last_tgid = s_last_tgid;
+		int last_pid = s_last_pid;
+
+		/* already tracking this thread: nothing to compare or report */
+		if (last_pid == task->pid && last_tgid == task->tgid) {
+			return NF_ACCEPT;
+		}
+
+		if (!str_has_prefix(task->comm, GAME_THREAD_NAME)) {
+			LOGK("task name not match, return");
+			return NF_ACCEPT;
+		}
+
+		if (!last_tgid && !last_pid) {
+			LOGK("output hook:task=%s,tgid=%u,pid=%u,s_last_tgid=%d,s_last_pid=%d",
+				task->comm, task->tgid, task->pid, last_tgid, last_pid);
+
+			game_thread_info.uid = s_game_uid;
+			game_thread_info.tgid = task->tgid;
+			game_thread_info.pid = task->pid;
+			s_last_tgid = task->tgid;
+			s_last_pid = task->pid;
+			oplus_game_first_send_netlink_msg(OPLUS_GAME_FIRST_MSG_REPORT_THREAD_INFO, (char*)&game_thread_info, sizeof(game_thread_info));
+		} else {
+			LOGK("warning:output hook:task=%s,tgid=%u,pid=%u,s_last_tgid=%d,s_last_pid=%d",
+				task->comm, task->tgid, task->pid, last_tgid, last_pid);
+			s_last_tgid = task->tgid;
+			s_last_pid = task->pid;
+		}
+	}
+	#endif
 
 	return NF_ACCEPT;
 }
