@@ -429,6 +429,7 @@ static int register_hook_func(void) {
 static void unregister_hook_func(void) {
 #ifdef TRACE_FUNC_ON
 	unregister_trace_net_dev_queue(oplus_game_first_net_dev_queue, NULL);
+	tracepoint_synchronize_unregister();
 #endif
 }
 
@@ -554,6 +555,7 @@ static int __init oplus_game_first_init(void)
 
 	ret = nf_register_net_hooks(&init_net, oplus_tx_class_netfilter_ops, ARRAY_SIZE(oplus_tx_class_netfilter_ops));
 	if (ret < 0) {
+		unregister_hook_func();
 		return ret;
 	}
 
@@ -561,6 +563,7 @@ static int __init oplus_game_first_init(void)
 	if (ret != 0) {
 		printk("[GAME_FIRST]:init_oplus_game_first_ctl fail,return");
 		nf_unregister_net_hooks(&init_net, oplus_tx_class_netfilter_ops, ARRAY_SIZE(oplus_tx_class_netfilter_ops));
+		unregister_hook_func();
 		return ret;
 	}
 
@@ -568,6 +571,7 @@ static int __init oplus_game_first_init(void)
 	if (ret != 0) {
 		nf_unregister_net_hooks(&init_net, oplus_tx_class_netfilter_ops, ARRAY_SIZE(oplus_tx_class_netfilter_ops));
 		deinit_oplus_game_first_ctl();
+		unregister_hook_func();
 		return ret;
 	}
 
@@ -577,6 +581,8 @@ static int __init oplus_game_first_init(void)
 
 static void __exit oplus_game_first_exit(void)
 {
+	/* stop the packet-path callbacks first: they call into netlink */
+	nf_unregister_net_hooks(&init_net, oplus_tx_class_netfilter_ops, ARRAY_SIZE(oplus_tx_class_netfilter_ops));
 	deinit_oplus_game_first_ctl();
 	unregister_hook_func();
 	oplus_game_first_netlink_exit();
