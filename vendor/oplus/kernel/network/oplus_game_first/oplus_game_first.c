@@ -391,6 +391,23 @@ static void oplus_game_first_netlink_exit(void)
 	genl_unregister_family(&oplus_game_first_genl_family);
 }
 
+/*
+ * a socket belongs to the game if the DPI code tagged it, or if it is owned
+ * by the uid userspace registered via OPLUS_GAME_FIRST_MSG_SET_GAME_UID
+ */
+static inline bool oplus_game_first_is_game_sk(const struct sock *sk)
+{
+	uid_t uid = READ_ONCE(s_game_uid);
+
+#ifdef CONFIG_ANDROID_VENDOR_OEM_DATA
+	if (sk->android_oem_data1 == DPI_ID_TMGP_SGAME_STREAM_GAME_DATA) {
+		return true;
+	}
+#endif
+
+	return uid && sk->sk_uid.val == uid;
+}
+
 #ifdef TRACE_FUNC_ON
 static void oplus_game_first_net_dev_queue(void *data, struct sk_buff *skb) {
 	struct sock *sk;
@@ -404,11 +421,7 @@ static void oplus_game_first_net_dev_queue(void *data, struct sk_buff *skb) {
 		return;
 	}
 
-	#ifdef CONFIG_ANDROID_VENDOR_OEM_DATA
-	if (sk->android_oem_data1 == DPI_ID_TMGP_SGAME_STREAM_GAME_DATA) {
-	#else
-	if (READ_ONCE(s_game_uid) && (sk->sk_uid.val == READ_ONCE(s_game_uid))) {
-	#endif
+	if (oplus_game_first_is_game_sk(sk)) {
 		skb->priority = GAME_SKB_PRIORITY;
 	}
 }
@@ -454,11 +467,7 @@ static unsigned int oplus_tx_class_postrouting_hook(void *priv, struct sk_buff *
 		return NF_ACCEPT;
 	}
 
-	#ifdef CONFIG_ANDROID_VENDOR_OEM_DATA
-	if (sk->android_oem_data1 == DPI_ID_TMGP_SGAME_STREAM_GAME_DATA) {
-	#else
-	if (READ_ONCE(s_game_uid) && (sk->sk_uid.val == READ_ONCE(s_game_uid))) {
-	#endif
+	if (oplus_game_first_is_game_sk(sk)) {
 		skb->priority = GAME_SKB_PRIORITY;
 	}
 
