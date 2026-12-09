@@ -26,6 +26,7 @@
 #define UPDATE_BUSY_VAL		1000000
 
 #define KGSL_MAX_BUSLEVELS	20
+#define KGSL_CX_HOLD_DEBUG 1
 
 /* Order deeply matters here because reasons. New entries go on the end */
 static const char * const clocks[KGSL_MAX_CLKS] = {
@@ -1111,6 +1112,50 @@ static DEVICE_ATTR_RO(clock_mhz);
 static DEVICE_ATTR_RO(freq_table_mhz);
 static DEVICE_ATTR_RW(pwrscale);
 
+#ifdef KGSL_CX_HOLD_DEBUG
+/*
+ * DEBUG ONLY - never ship. takes an extra enable on kgsl's CX GDSC consumer so that
+ * kgsl_pwrctrl_disable_cx_gdsc() can no longer collapse the rail: no REGULATOR_EVENT_DISABLE is
+ * sent, which is exactly what happens when another consumer (the SMMU) holds CX.
+ */
+static bool cx_hold;
+
+static ssize_t cx_hold_show(struct device *dev,
+				struct device_attribute *attr, char *buf)
+{
+	return scnprintf(buf, PAGE_SIZE, "%d\n", cx_hold);
+}
+
+static ssize_t cx_hold_store(struct device *dev,
+				struct device_attribute *attr,
+				const char *buf, size_t count)
+{
+	struct kgsl_device *device = dev_get_drvdata(dev);
+	struct kgsl_pwrctrl *pwr = &device->pwrctrl;
+	bool val;
+	int ret = 0;
+
+	if (IS_ERR_OR_NULL(pwr->cx_gdsc))
+		return -ENODEV;
+
+	ret = kstrtobool(buf, &val);
+	if (ret)
+		return ret;
+
+	mutex_lock(&device->mutex);
+	if (val && !cx_hold)
+		ret = regulator_enable(pwr->cx_gdsc);
+	else if (!val && cx_hold)
+		ret = regulator_disable(pwr->cx_gdsc);
+	if (!ret)
+		cx_hold = val;
+	mutex_unlock(&device->mutex);
+
+	return ret ? ret : count;
+}
+static DEVICE_ATTR_RW(cx_hold);
+#endif /* KGSL_CX_HOLD_DEBUG */
+
 static const struct attribute *pwrctrl_attr_list[] = {
 	&dev_attr_gpuclk.attr,
 	&dev_attr_max_gpuclk.attr,
@@ -1138,6 +1183,9 @@ static const struct attribute *pwrctrl_attr_list[] = {
 	&dev_attr_freq_table_mhz.attr,
 	&dev_attr_temp.attr,
 	&dev_attr_pwrscale.attr,
+#ifdef KGSL_CX_HOLD_DEBUG
+	&dev_attr_cx_hold.attr,
+#endif
 	NULL,
 };
 
