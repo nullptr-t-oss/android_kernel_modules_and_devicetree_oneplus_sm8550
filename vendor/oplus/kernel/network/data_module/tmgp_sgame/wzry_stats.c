@@ -512,7 +512,9 @@ static struct ctl_table s_wzry_sysctl_table[] __read_mostly = {
 		.mode = 0644,
 		.proc_handler = proc_dointvec,
 	},
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 6, 0)
 	{}
+#endif
 };
 
 
@@ -720,7 +722,11 @@ int wzry_stats_init(void)
 		return -1;
 	}
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0)
+	s_wzry_table_header = register_net_sysctl_sz(&init_net, "net/tmgp_sgame", s_wzry_sysctl_table, ARRAY_SIZE(s_wzry_sysctl_table));
+#else
 	s_wzry_table_header = register_net_sysctl(&init_net, "net/tmgp_sgame", s_wzry_sysctl_table);
+#endif
 	logt("register_net_sysctl return %p", s_wzry_table_header);
 	if (!s_wzry_table_header) {
 		goto ctl_failed;

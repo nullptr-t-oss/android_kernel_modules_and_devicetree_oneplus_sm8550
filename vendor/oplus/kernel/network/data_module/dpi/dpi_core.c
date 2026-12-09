@@ -879,7 +879,9 @@ static struct ctl_table oplus_dpi_sysctl_table[] = {
 		.mode = 0644,
 		.proc_handler = proc_dointvec,
 	},
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 6, 0)
 	{}
+#endif
 };
 
 static void data_free(void *data)
@@ -1337,7 +1339,11 @@ int oplus_dpi_module_init(void)
 	INIT_HLIST_HEAD(&s_match_app_result_head);
 	INIT_HLIST_HEAD(&s_match_uid_result_head);
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0)
+	oplus_dpi_table_hdr = register_net_sysctl_sz(&init_net, "net/oplus_dpi", oplus_dpi_sysctl_table, ARRAY_SIZE(oplus_dpi_sysctl_table));
+#else
 	oplus_dpi_table_hdr = register_net_sysctl(&init_net, "net/oplus_dpi", oplus_dpi_sysctl_table);
+#endif
 	logt("register_net_sysctl return %p", oplus_dpi_table_hdr);
 
 	ret = nf_register_net_hooks(&init_net, dpi_netfilter_ops, ARRAY_SIZE(dpi_netfilter_ops));
