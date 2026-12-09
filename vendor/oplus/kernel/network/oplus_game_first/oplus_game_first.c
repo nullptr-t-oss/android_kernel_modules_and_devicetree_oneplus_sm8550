@@ -392,16 +392,24 @@ static void oplus_game_first_netlink_exit(void)
 }
 
 /*
- * a socket belongs to the game if the DPI code tagged it, or if it is owned
- * by the uid userspace registered via OPLUS_GAME_FIRST_MSG_SET_GAME_UID
+ * decide whether a socket's traffic is game traffic
+ *
+ * if the DPI module classified the socket below uid level, trust that: only
+ * the game data stream counts, and the app's other flows (control, downloads)
+ * are left alone. otherwise fall back to the uid userspace registered via
+ * OPLUS_GAME_FIRST_MSG_SET_GAME_UID, which covers titles without a DPI
+ * matcher
  */
 static inline bool oplus_game_first_is_game_sk(const struct sock *sk)
 {
 	uid_t uid = READ_ONCE(s_game_uid);
 
 #ifdef CONFIG_ANDROID_VENDOR_OEM_DATA
-	if (sk->android_oem_data1 == DPI_ID_TMGP_SGAME_STREAM_GAME_DATA) {
-		return true;
+	u64 dpi_id = READ_ONCE(sk->android_oem_data1);
+
+	/* a uid-level id (only the upper 32 bits set) carries no classification */
+	if (lower_32_bits(dpi_id)) {
+		return dpi_id == DPI_ID_TMGP_SGAME_STREAM_GAME_DATA;
 	}
 #endif
 
