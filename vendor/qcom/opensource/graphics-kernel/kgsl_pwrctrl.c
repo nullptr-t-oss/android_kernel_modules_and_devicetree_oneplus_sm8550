@@ -1319,8 +1319,27 @@ int kgsl_pwrctrl_enable_cx_gdsc(struct kgsl_device *device)
 	struct regulator *regulator = pwr->cx_gdsc;
 	int ret;
 
+	static bool dumped;
+
 	if (IS_ERR_OR_NULL(regulator))
 		return 0;
+
+	/*
+	 * cx_gdsc_gate is only completed by a REGULATOR_EVENT_DISABLE, which the regulator core
+	 * sends when the rail really turns off. if another consumer (the "kgsl-smmu-vdd" vote seen
+	 * in the CX dump) still holds it, kgsl_pwrctrl_disable_cx_gdsc() only dropped kgsl's own
+	 * vote: the rail never collapsed, no event can arrive, and the wait below would burn the
+	 * full 5 s with the whole GPU blocked in this power-on path. nothing to wait for then.
+	 */
+	if (regulator_is_enabled(regulator)) {
+		if (pwr->cx_gdsc_wait && !dumped) {
+			dumped = true;
+			dev_warn(device->dev, "GPU CX rail still held by another consumer, not waiting for collapse. Dumping CX votes:\n");
+			qcom_clk_dump(NULL, regulator, false);
+		}
+		pwr->cx_gdsc_wait = false;
+		complete_all(&pwr->cx_gdsc_gate);
+	}
 
 	ret = wait_for_completion_timeout(&pwr->cx_gdsc_gate, msecs_to_jiffies(5000));
 	if (!ret) {
