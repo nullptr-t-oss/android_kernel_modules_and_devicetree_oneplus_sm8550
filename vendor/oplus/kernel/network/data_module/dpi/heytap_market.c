@@ -70,8 +70,8 @@ int set_heytap_market_uid(u32 uid)
 			ret = dpi_register_app_match(s_heytap_market_uid, heytap_market_match);
 			logt("dpi_register_app_match heytap_market uid %u return %d", s_heytap_market_uid, ret);
 		} else if (s_heytap_market_uid == 0) {
-			ret = dpi_unregister_app_match(s_heytap_market_uid);
-			logt("dpi_unregister_app_match tmgp uid %u return %d", s_heytap_market_uid, ret);
+			ret = dpi_unregister_app_match(old_uid);
+			logt("dpi_unregister_app_match heytap_market uid %u return %d", old_uid, ret);
 		} else {
 			ret |= dpi_unregister_app_match(old_uid);
 			ret |= dpi_register_app_match(s_heytap_market_uid, heytap_market_match);

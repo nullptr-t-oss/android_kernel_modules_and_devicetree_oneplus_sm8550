@@ -203,8 +203,8 @@ int set_tmgp_sgame_uid(u32 uid)
 			ret = dpi_register_app_match(s_tmgp_sgame_uid, tmgp_sgame_match);
 			logt("dpi_register_app_match tmgp uid %u return %d", s_tmgp_sgame_uid, ret);
 		} else if (s_tmgp_sgame_uid == 0) {
-			ret = dpi_unregister_app_match(s_tmgp_sgame_uid);
-			logt("dpi_unregister_app_match tmgp uid %u return %d", s_tmgp_sgame_uid, ret);
+			ret = dpi_unregister_app_match(old_uid);
+			logt("dpi_unregister_app_match tmgp uid %u return %d", old_uid, ret);
 		} else {
 			ret |= dpi_unregister_app_match(old_uid);
 			ret |= dpi_register_app_match(s_tmgp_sgame_uid, tmgp_sgame_match);

@@ -144,8 +144,8 @@ int set_system_uid(u32 uid)
 			ret = dpi_register_app_match(s_log_kit_uid, log_stream_match);
 			logt("dpi_register_app_match log_kit uid %u return %d", s_log_kit_uid, ret);
 		} else if (s_log_kit_uid == 0) {
-			ret = dpi_unregister_app_match(s_log_kit_uid);
-			logt("dpi_unregister_app_match log_kit uid %u return %d", s_log_kit_uid, ret);
+			ret = dpi_unregister_app_match(old_uid);
+			logt("dpi_unregister_app_match log_kit uid %u return %d", old_uid, ret);
 		} else {
 			ret |= dpi_unregister_app_match(old_uid);
 			ret |= dpi_register_app_match(s_log_kit_uid, log_stream_match);
