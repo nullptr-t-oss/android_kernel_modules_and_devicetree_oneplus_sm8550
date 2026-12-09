@@ -160,7 +160,9 @@ static struct ctl_table oplus_game_first_sysctl_table[] = {
 		.mode = 0644,
 		.proc_handler = proc_dointvec,
 	},
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 6, 0)
 	{}
+#endif
 };
 
 static inline int genl_msg_prepare_usr_msg(u8 cmd, size_t size, pid_t pid, struct sk_buff **skbp)
@@ -360,7 +362,11 @@ static void oplus_game_first_udp_recvmsg(void *data, struct sock *sk)
 
 static int init_oplus_game_first_ctl(void)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0)
+	oplus_game_first_ctl_header = register_net_sysctl_sz(&init_net, "net/oplus_game_first", oplus_game_first_sysctl_table, ARRAY_SIZE(oplus_game_first_sysctl_table));
+#else
 	oplus_game_first_ctl_header = register_net_sysctl(&init_net, "net/oplus_game_first", oplus_game_first_sysctl_table);
+#endif
 	return oplus_game_first_ctl_header == NULL ? -ENOMEM : 0;
 }
 
