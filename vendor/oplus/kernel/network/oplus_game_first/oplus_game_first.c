@@ -257,6 +257,9 @@ static void oplus_game_first_handle_battle_state(struct nlattr *nla)
 
 static void oplus_game_first_handle_game_exit(struct nlattr *nla)
 {
+	/* close the TX/RX gates first so nothing is marked or reported after exit */
+	WRITE_ONCE(s_tx_first, OPLUS_FALSE);
+	WRITE_ONCE(s_rx_first, OPLUS_FALSE);
 	WRITE_ONCE(s_battle_flag, OPLUS_FALSE);
 	WRITE_ONCE(s_game_alive, OPLUS_FALSE);
 	WRITE_ONCE(s_last_tgid, 0);
