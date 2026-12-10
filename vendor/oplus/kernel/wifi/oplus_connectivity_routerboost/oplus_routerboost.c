@@ -292,20 +292,37 @@ static int __init routerboost_module_init(void)
 
 	if (ret < 0) {
 		debug(" module can not init netlink.\n");
+		return ret;
 	}
 
-	ret |= routerboost_sysctl_register();
-	ret |= routerboost_game_monitor_init();
+	ret = routerboost_sysctl_register();
+
+	if (ret < 0) {
+		goto err_genl;
+	}
+
+	ret = routerboost_game_monitor_init();
+
+	if (ret < 0) {
+		goto err_sysctl;
+	}
 
 	debug(" enter.\n");
+	return 0;
+
+err_sysctl:
+	routerboost_sysctl_unregister();
+err_genl:
+	routerboost_genl_unregister();
 	return ret;
 }
 
 static void __exit routerboost_module_exit(void)
 {
-	routerboost_genl_unregister();
-	routerboost_sysctl_unregister();
+	/* the netfilter hook sends through genl, so remove it first */
 	routerboost_game_monitor_exit();
+	routerboost_sysctl_unregister();
+	routerboost_genl_unregister();
 	debug(" exit.\n");
 }
 
