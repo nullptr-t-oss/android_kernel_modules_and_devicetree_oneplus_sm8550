@@ -30,11 +30,11 @@
 #include <linux/netfilter_ipv4.h>
 #include <linux/preempt.h>
 
-#define LOG_TAG "GAME_FIRST"
+#define LOG_TAG "oplus_game_first"
 #define LOGK(fmt, args...)	\
 	do {							\
 		if (s_debug) {				\
-			printk("[%s]:" fmt "\n", LOG_TAG, ##args);	\
+			printk("[%s]: " fmt "\n", LOG_TAG, ##args);	\
 		}												\
 	} while (0)
 
@@ -200,7 +200,7 @@ static int oplus_game_first_send_netlink_msg(int msg_type, char *payload, int pa
 	size_t size;
 
 	if (!oplus_game_first_user_pid) {
-		printk("oplus_game_first_send_netlink_msg, oplus_game_first_user_pid=0\n");
+		printk("[oplus_game_first]: oplus_game_first_send_netlink_msg, oplus_game_first_user_pid=0\n");
 		return -1;
 	}
 
@@ -253,7 +253,7 @@ static void oplus_game_first_iris(void)
 
 	if (uid) {
 		WRITE_ONCE(s_game_uid, uid);
-		LOGK("game_first_iris s_game_uid = %u ", uid);
+		LOGK("game_first_iris s_game_uid = %u, GAME ON!", uid);
 	}
 }
 #else
@@ -268,7 +268,7 @@ static void oplus_game_first_handle_battle_state(struct nlattr *nla)
 	WRITE_ONCE(s_battle_flag, data[0]);
 	WRITE_ONCE(s_tx_first, data[1]);
 	WRITE_ONCE(s_rx_first, data[2]);
-	printk("[GAME_FIRST]:s_battle_flag=%u,s_tx_first=%d,s_rx_first=%d\n", s_battle_flag, s_tx_first, s_rx_first);
+	printk("[oplus_game_first]: s_battle_flag=%u,s_tx_first=%d,s_rx_first=%d\n", s_battle_flag, s_tx_first, s_rx_first);
 
 	if (s_battle_flag) {
 		WRITE_ONCE(s_game_alive, OPLUS_TRUE);
@@ -373,7 +373,7 @@ static void oplus_game_first_udp_recvmsg(void *data, struct sock *sk)
 			WRITE_ONCE(s_last_pid, task->pid);
 			oplus_game_first_send_netlink_msg(OPLUS_GAME_FIRST_MSG_REPORT_THREAD_INFO, (char*)&game_thread_info, sizeof(game_thread_info));
 		} else if ((READ_ONCE(s_last_tgid) != task->tgid) || (READ_ONCE(s_last_pid) != task->pid)) {
-			LOGK("warning:udp_msg hook tgid=%u,pid=%u,s_last_tgid=%d,s_last_pid=%d",
+			LOGK("warning: udp_msg hook tgid=%u,pid=%u,s_last_tgid=%d,s_last_pid=%d",
 				task->tgid, task->pid, s_last_tgid, s_last_pid);
 		}
 	}
@@ -406,10 +406,10 @@ static int oplus_game_first_netlink_init(void)
 	int ret;
 	ret = genl_register_family(&oplus_game_first_genl_family);
 	if (ret) {
-		printk("[OPLUS_GAME_FIRST]:genl_register_family:%s failed,ret = %d\n", OPLUS_GAME_FIRST_FAMILY_NAME, ret);
+		printk("[oplus_game_first]: genl_register_family:%s failed,ret = %d\n", OPLUS_GAME_FIRST_FAMILY_NAME, ret);
 		return ret;
 	} else {
-		printk("[OPLUS_GAME_FIRST]:genl_register_family complete, id = %d!\n", oplus_game_first_genl_family.id);
+		printk("[oplus_game_first]: genl_register_family complete, id = %d!\n", oplus_game_first_genl_family.id);
 	}
 
 	return 0;
@@ -564,7 +564,7 @@ static unsigned int oplus_rx_thread_info_output_hook(void *priv, struct sk_buff 
 			WRITE_ONCE(s_last_pid, task->pid);
 			oplus_game_first_send_netlink_msg(OPLUS_GAME_FIRST_MSG_REPORT_THREAD_INFO, (char*)&game_thread_info, sizeof(game_thread_info));
 		} else {
-			LOGK("warning:output hook:task=%s,tgid=%u,pid=%u,s_last_tgid=%d,s_last_pid=%d",
+			LOGK("warning: output hook:task=%s,tgid=%u,pid=%u,s_last_tgid=%d,s_last_pid=%d",
 				task->comm, task->tgid, task->pid, last_tgid, last_pid);
 			WRITE_ONCE(s_last_tgid, task->tgid);
 			WRITE_ONCE(s_last_pid, task->pid);
@@ -609,7 +609,7 @@ static int __init oplus_game_first_init(void)
 
 	ret = register_hook_func();
 	if (ret != 0) {
-		printk("[GAME_FIRST]:register_trace_android_rvh_udp_recvmsg fail, return");
+		printk("[oplus_game_first]: register_trace_android_rvh_udp_recvmsg fail, return");
 		return ret;
 	}
 
@@ -621,7 +621,7 @@ static int __init oplus_game_first_init(void)
 
 	ret = init_oplus_game_first_ctl();
 	if (ret != 0) {
-		printk("[GAME_FIRST]:init_oplus_game_first_ctl fail,return");
+		printk("[oplus_game_first]: init_oplus_game_first_ctl fail, return");
 		nf_unregister_net_hooks(&init_net, oplus_tx_class_netfilter_ops, ARRAY_SIZE(oplus_tx_class_netfilter_ops));
 		unregister_hook_func();
 		return ret;
@@ -635,7 +635,7 @@ static int __init oplus_game_first_init(void)
 		return ret;
 	}
 
-	printk("[GAME_FIRST]:oplus_game_first_init, success");
+	printk("[oplus_game_first]: oplus_game_first_init, success");
 	return 0;
 }
 
@@ -646,7 +646,7 @@ static void __exit oplus_game_first_exit(void)
 	deinit_oplus_game_first_ctl();
 	unregister_hook_func();
 	oplus_game_first_netlink_exit();
-	printk("[GAME_FIRST]:oplus_game_first_exit");
+	printk("[oplus_game_first]: oplus_game_first_exit");
 	return;
 }
 
