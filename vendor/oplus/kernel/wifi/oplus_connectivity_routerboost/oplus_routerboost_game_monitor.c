@@ -59,6 +59,15 @@ void set_game_monitor_uid(u32 uid)
 	debug("detect_game_uid = %d\n", detect_game_uid);
 }
 
+#if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_IRIS)
+/* the uid Game Space registered as the running game, 0 if none */
+u32 routerboost_get_game_uid(void)
+{
+	return READ_ONCE(detect_game_uid);
+}
+EXPORT_SYMBOL_GPL(routerboost_get_game_uid);
+#endif
+
 void set_game_monitor_wlan_index(u32 monitor_wlan_index)
 {
 	if (monitor_wlan_index == 0) {

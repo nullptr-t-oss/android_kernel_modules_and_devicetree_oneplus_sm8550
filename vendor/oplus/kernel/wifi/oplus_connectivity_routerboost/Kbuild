@@ -20,3 +20,5 @@
 #
 obj-$(CONFIG_OPLUS_FEATURE_WIFI_ROUTERBOOST) += oplus_connectivity_routerboost.o
 oplus_connectivity_routerboost-objs := oplus_routerboost.o oplus_routerboost_game_monitor.o
+
+ccflags-$(CONFIG_OPLUS_GAME_FIRST_IRIS) += -DCONFIG_OPLUS_GAME_FIRST_IRIS=1
