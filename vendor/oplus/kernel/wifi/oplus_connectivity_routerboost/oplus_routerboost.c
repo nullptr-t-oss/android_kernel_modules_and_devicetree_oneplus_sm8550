@@ -59,13 +59,21 @@ static struct ctl_table routerboost_sysctl_table[] = {
 		.mode		= 0644,
 		.proc_handler	= proc_dointvec,
 	},
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 6, 0)
 	{ }
+#endif
 };
 
 static int routerboost_sysctl_register(void)
 {
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 0)
+	routerboost_sysctl_table_header = register_net_sysctl_sz(&init_net,
+					  "net/oplus_routerboost", routerboost_sysctl_table,
+					  ARRAY_SIZE(routerboost_sysctl_table));
+#else
 	routerboost_sysctl_table_header = register_net_sysctl(&init_net,
 					  "net/oplus_routerboost", routerboost_sysctl_table);
+#endif
 	return routerboost_sysctl_table_header == NULL ? -ENOMEM : 0;
 }
 
