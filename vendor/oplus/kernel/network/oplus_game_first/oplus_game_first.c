@@ -240,6 +240,28 @@ static void oplus_game_first_handle_set_s_game_uid(struct nlattr *nla)
 	return;
 }
 
+#if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_IRIS)
+extern u32 routerboost_get_game_uid(void);
+
+/*
+ * Game Space tells routerboost which uid is the running game, for every
+ * title, so take the uid from routerboost when it is available
+ */
+static void oplus_game_first_iris(void)
+{
+	u32 uid = routerboost_get_game_uid();
+
+	if (uid) {
+		WRITE_ONCE(s_game_uid, uid);
+		LOGK("game_first_iris s_game_uid = %u ", uid);
+	}
+}
+#else
+static inline void oplus_game_first_iris(void)
+{
+}
+#endif /* CONFIG_OPLUS_GAME_FIRST_IRIS */
+
 static void oplus_game_first_handle_battle_state(struct nlattr *nla)
 {
 	u32 *data = (u32*)NLA_DATA(nla);
@@ -252,6 +274,7 @@ static void oplus_game_first_handle_battle_state(struct nlattr *nla)
 		WRITE_ONCE(s_game_alive, OPLUS_TRUE);
 		WRITE_ONCE(s_last_tgid, 0);
 		WRITE_ONCE(s_last_pid, 0);
+		oplus_game_first_iris();
 	}
 
 	return;
