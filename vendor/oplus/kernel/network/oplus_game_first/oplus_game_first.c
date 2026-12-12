@@ -29,6 +29,9 @@
 #include <linux/netfilter.h>
 #include <linux/netfilter_ipv4.h>
 #include <linux/preempt.h>
+#if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_QOS)
+#include <net/dsfield.h>
+#endif /* CONFIG_OPLUS_GAME_FIRST_QOS */
 
 #define LOG_TAG "oplus_game_first"
 #define LOGK(fmt, args...)	\
@@ -44,6 +47,14 @@
 #define DPI_ID_TMGP_SGAME_STREAM_GAME_DATA  0x10101
 #define GAME_SKB_PRIORITY 6
 #define GAME_THREAD_NAME "Apoll"
+
+#if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_QOS)
+#define GAME_QOS_PKT_TOS      0xb8
+#define GAME_QOS_PKT_MAX_LEN 512
+
+#define GAME_QOS_PKT_ECN_MASK_DEFAULT 0x0
+#define GAME_QOS_PKT_ECN_MASK_WLAN 0x3
+#endif /* CONFIG_OPLUS_GAME_FIRST_QOS */
 
 static int s_debug = 0;
 static int s_game_uid = 0;
@@ -231,6 +242,105 @@ static int oplus_game_first_send_netlink_msg(int msg_type, char *payload, int pa
 
 	return 0;
 }
+
+#if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_QOS)
+static inline bool oplus_game_first_is_wifi(const struct net_device *dev)
+{
+	return dev && dev->ieee80211_ptr;
+}
+
+static inline bool oplus_game_first_network_header_was_set(const struct sk_buff *skb){
+	return skb->network_header != (typeof(skb->network_header))~0U;
+}
+
+/* tcp and udp only, web ports and big packets are left out */
+static bool oplus_game_first_is_qos_pkt(const struct sk_buff *skb, u8 l4proto)
+{
+	__be16 buf[2];
+	const __be16 *ports;
+	int th_off;
+
+	if (l4proto != IPPROTO_TCP && l4proto != IPPROTO_UDP) {
+		return false;
+	}
+
+	if (!skb_transport_header_was_set(skb)) {
+		return false;
+	}
+
+	th_off = skb_transport_offset(skb);
+	if (unlikely(th_off < 0)) {
+		return false;
+	}
+
+	ports = skb_header_pointer(skb, th_off, sizeof(buf), buf);
+	if (!ports) {
+		return false;
+	}
+
+	/* ports[1] is the destination port, 80 and 443 are web, quic included */
+	if (ports[1] == htons(80) || ports[1] == htons(443)) {
+		return false;
+	}
+
+	return skb->len <= GAME_QOS_PKT_MAX_LEN;
+}
+
+/* qcacld-3.0 picks the wmm queue from dscp, ef lands in the AC_VO voice queue
+ *   ref: vendor/qcom/opensource/wlan/qcacld-3.0/core/hdd/src/wlan_hdd_wmm.c
+ *
+ * note: non-Wi-Fi device gets mask 0, so VPN, tether and USB interfaces also have their ECN bits wiped
+ */
+static void oplus_game_first_apply_qos(struct sk_buff *skb, const struct net_device *out)
+{
+	u8 ecn_mask = oplus_game_first_is_wifi(out) ?
+		GAME_QOS_PKT_ECN_MASK_WLAN : GAME_QOS_PKT_ECN_MASK_DEFAULT;
+	int nh_off;
+
+	if (unlikely(!oplus_game_first_network_header_was_set(skb))) {
+		return;
+	}
+
+	nh_off = skb_network_offset(skb);
+	if (unlikely(nh_off < 0)) {
+		return;
+	}
+
+	switch (skb->protocol) {
+	case htons(ETH_P_IP):
+		if (!pskb_may_pull(skb, nh_off + sizeof(struct iphdr))) {
+			return;
+		}
+
+		if (!oplus_game_first_is_qos_pkt(skb, ip_hdr(skb)->protocol)) {
+			return;
+		}
+
+		if (!skb_ensure_writable(skb, nh_off + sizeof(struct iphdr))) {
+			ipv4_change_dsfield(ip_hdr(skb), ecn_mask, GAME_QOS_PKT_TOS);
+		}
+
+		break;
+	case htons(ETH_P_IPV6):
+		if (!pskb_may_pull(skb, nh_off + sizeof(struct ipv6hdr))) {
+			return;
+		}
+
+		if (!oplus_game_first_is_qos_pkt(skb, ipv6_hdr(skb)->nexthdr)) {
+			return;
+		}
+
+		if (!skb_ensure_writable(skb, nh_off + sizeof(struct ipv6hdr))) {
+			ipv6_change_dsfield(ipv6_hdr(skb), ecn_mask, GAME_QOS_PKT_TOS);
+		}
+
+		break;
+	default:
+		break;
+	}
+}
+
+#endif /* CONFIG_OPLUS_GAME_FIRST_QOS */
 
 static void oplus_game_first_handle_set_s_game_uid(struct nlattr *nla)
 {
@@ -506,6 +616,10 @@ static unsigned int oplus_tx_class_postrouting_hook(void *priv, struct sk_buff *
 
 	if (oplus_game_first_is_game_sk(sk)) {
 		skb->priority = GAME_SKB_PRIORITY;
+
+	#if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_QOS)
+		oplus_game_first_apply_qos(skb, state->out ? state->out : skb->dev);
+	#endif /* CONFIG_OPLUS_GAME_FIRST_QOS */
 	}
 
 	return NF_ACCEPT;
