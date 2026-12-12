@@ -49,11 +49,17 @@
 #define GAME_THREAD_NAME "Apoll"
 
 #if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_QOS)
-#define GAME_QOS_PKT_TOS      0xb8
+#define GAME_QOS_PKT_TOS     0xb8
 #define GAME_QOS_PKT_MAX_LEN 512
 
 #define GAME_QOS_PKT_ECN_MASK_DEFAULT 0x0
-#define GAME_QOS_PKT_ECN_MASK_WLAN 0x3
+#define GAME_QOS_PKT_ECN_MASK_WLAN    0x3
+
+#if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_QOS_ATHENA)
+#define GAME_QOS_PKT_RMNET_PRIO 0xDA001A /* RMNET_LLM in datarmnet, sets the uplink priority bit */
+#define GAME_QOS_PKT_DSCP_BE 	0x00	 /* best effort, IPTOS_DSCP_CS0 */
+#endif /* CONFIG_OPLUS_GAME_FIRST_QOS_ATHENA */
+
 #endif /* CONFIG_OPLUS_GAME_FIRST_QOS */
 
 static int s_debug = 0;
@@ -249,7 +255,16 @@ static inline bool oplus_game_first_is_wifi(const struct net_device *dev)
 	return dev && dev->ieee80211_ptr;
 }
 
-static inline bool oplus_game_first_network_header_was_set(const struct sk_buff *skb){
+#if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_QOS_ATHENA)
+static inline bool oplus_game_first_is_cellular(const struct net_device *dev)
+{
+	return dev  && (!strncmp(dev->name, "rmnet", 5) ||
+					!strncmp(dev->name, "v4-rmnet", 8));
+}
+#endif /* CONFIG_OPLUS_GAME_FIRST_QOS_ATHENA */
+
+static inline bool oplus_game_first_network_header_was_set(const struct sk_buff *skb)
+{
 	return skb->network_header != (typeof(skb->network_header))~0U;
 }
 
@@ -296,48 +311,106 @@ static void oplus_game_first_apply_qos(struct sk_buff *skb, const struct net_dev
 	u8 ecn_mask = oplus_game_first_is_wifi(out) ?
 		GAME_QOS_PKT_ECN_MASK_WLAN : GAME_QOS_PKT_ECN_MASK_DEFAULT;
 	int nh_off;
+#if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_QOS_ATHENA)
+	bool is_qos_pkt = false;
+#endif /* CONFIG_OPLUS_GAME_FIRST_QOS_ATHENA */
 
 	if (unlikely(!oplus_game_first_network_header_was_set(skb))) {
-		return;
+		goto done;
 	}
 
 	nh_off = skb_network_offset(skb);
 	if (unlikely(nh_off < 0)) {
-		return;
+		goto done;
 	}
 
 	switch (skb->protocol) {
 	case htons(ETH_P_IP):
 		if (!pskb_may_pull(skb, nh_off + sizeof(struct iphdr))) {
-			return;
+			goto done;
 		}
 
+	#if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_QOS_ATHENA)
+		is_qos_pkt = oplus_game_first_is_qos_pkt(skb, ip_hdr(skb)->protocol);
+
+		if (!is_qos_pkt &&
+		    (ipv4_get_dsfield(ip_hdr(skb)) & ~0x3) /* only dscp bits */ != GAME_QOS_PKT_TOS) {
+			goto done;
+		}
+
+		if (skb_ensure_writable(skb, nh_off + sizeof(struct iphdr))) {
+			is_qos_pkt = false;
+			goto done;
+		}
+
+		if (is_qos_pkt) {
+			ipv4_change_dsfield(ip_hdr(skb), ecn_mask, GAME_QOS_PKT_TOS);
+		} else {
+			ipv4_change_dsfield(ip_hdr(skb), GAME_QOS_PKT_ECN_MASK_WLAN, GAME_QOS_PKT_DSCP_BE);
+		}
+		
+	#else
 		if (!oplus_game_first_is_qos_pkt(skb, ip_hdr(skb)->protocol)) {
-			return;
+			goto done;
 		}
 
 		if (!skb_ensure_writable(skb, nh_off + sizeof(struct iphdr))) {
 			ipv4_change_dsfield(ip_hdr(skb), ecn_mask, GAME_QOS_PKT_TOS);
 		}
+	#endif /* CONFIG_OPLUS_GAME_FIRST_QOS_ATHENA */
 
 		break;
 	case htons(ETH_P_IPV6):
 		if (!pskb_may_pull(skb, nh_off + sizeof(struct ipv6hdr))) {
-			return;
+			goto done;
 		}
 
+	#if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_QOS_ATHENA)
+		is_qos_pkt = oplus_game_first_is_qos_pkt(skb, ipv6_hdr(skb)->nexthdr);
+		if (!is_qos_pkt &&
+		    (ipv6_get_dsfield(ipv6_hdr(skb)) & ~0x3) /* only dscp bits */ != GAME_QOS_PKT_TOS) {
+			goto done;
+		}
+
+		if (skb_ensure_writable(skb, nh_off + sizeof(struct ipv6hdr))) {
+			is_qos_pkt = false;
+			goto done;
+		}
+
+		if (is_qos_pkt) {
+			ipv6_change_dsfield(ipv6_hdr(skb), ecn_mask, GAME_QOS_PKT_TOS);
+		} else {
+			ipv6_change_dsfield(ipv6_hdr(skb), GAME_QOS_PKT_ECN_MASK_WLAN, GAME_QOS_PKT_DSCP_BE);
+		}
+
+	#else
 		if (!oplus_game_first_is_qos_pkt(skb, ipv6_hdr(skb)->nexthdr)) {
-			return;
+			goto done;
 		}
 
 		if (!skb_ensure_writable(skb, nh_off + sizeof(struct ipv6hdr))) {
 			ipv6_change_dsfield(ipv6_hdr(skb), ecn_mask, GAME_QOS_PKT_TOS);
 		}
+	#endif /* CONFIG_OPLUS_GAME_FIRST_QOS_ATHENA */
 
 		break;
 	default:
 		break;
 	}
+
+done:
+#if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_QOS_ATHENA)
+	if(is_qos_pkt) {
+		skb->priority = oplus_game_first_is_cellular(out) ? GAME_QOS_PKT_RMNET_PRIO : GAME_SKB_PRIORITY;
+	} else if (skb->priority == GAME_QOS_PKT_RMNET_PRIO || skb->priority == GAME_SKB_PRIORITY) {
+		skb->priority = 0;
+	}
+#else
+	/* keep a priority qmipriod already set, rmnet only acts on exactly 0xDA001A */
+	if (!skb->priority) {
+		skb->priority = GAME_SKB_PRIORITY;
+	}
+#endif /* CONFIG_OPLUS_GAME_FIRST_QOS_ATHENA */
 }
 
 #endif /* CONFIG_OPLUS_GAME_FIRST_QOS */
@@ -568,9 +641,11 @@ static void oplus_game_first_net_dev_queue(void *data, struct sk_buff *skb) {
 		return;
 	}
 
-	if (oplus_game_first_is_game_sk(sk)) {
+#if !IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_QOS_ATHENA)
+	if (!skb->priority && oplus_game_first_is_game_sk(sk)) {
 		skb->priority = GAME_SKB_PRIORITY;
 	}
+#endif /* !CONFIG_OPLUS_GAME_FIRST_QOS_ATHENA */
 }
 #endif
 
@@ -615,10 +690,12 @@ static unsigned int oplus_tx_class_postrouting_hook(void *priv, struct sk_buff *
 	}
 
 	if (oplus_game_first_is_game_sk(sk)) {
-		skb->priority = GAME_SKB_PRIORITY;
-
 	#if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_QOS)
 		oplus_game_first_apply_qos(skb, state->out ? state->out : skb->dev);
+	#else
+		if (!skb->priority) {
+			skb->priority = GAME_SKB_PRIORITY;
+		}
 	#endif /* CONFIG_OPLUS_GAME_FIRST_QOS */
 	}
 
