@@ -223,18 +223,18 @@ static void detect_game_stream_info(struct sk_buff *skb)
 
 		if (ctinfo == IP_CT_NEW) {
 			/*send detect new game stream info to userspace*/
-			routerboost_genl_msg_send_to_user(ROUTERBOOST_MSG_REPOET_GAME_STREEM_INFO,
+			routerboost_genl_msg_send_to_user(ROUTERBOOST_MSG_REPORT_GAME_STREAM_INFO,
 							  (char *)send_msg, sizeof(send_msg));
 
 		} else if (is_game_monitor_need_detect_pkt()) {
 			/*send the first DETECT_PKT_THRED pkt info to userspace*/
 			/*From these DETECT_PKT_THRED packets, statistics identify the game's main data stream*/
-			routerboost_genl_msg_send_to_user(ROUTERBOOST_MSG_REPOET_GAME_PKT_INFO,
+			routerboost_genl_msg_send_to_user(ROUTERBOOST_MSG_REPORT_GAME_PKT_INFO,
 							  (char *)send_msg, sizeof(send_msg));
 			++detect_playing_pkt_cnt;
 
 			if (detect_playing_pkt_cnt == DETECT_PKT_THRED) {
-				routerboost_genl_msg_send_to_user(ROUTERBOOST_MSG_REPOET_GAME_PKT_INFO_FIN,
+				routerboost_genl_msg_send_to_user(ROUTERBOOST_MSG_REPORT_GAME_PKT_INFO_FIN,
 								  (char *)send_msg, sizeof(send_msg));
 			}
 		}
