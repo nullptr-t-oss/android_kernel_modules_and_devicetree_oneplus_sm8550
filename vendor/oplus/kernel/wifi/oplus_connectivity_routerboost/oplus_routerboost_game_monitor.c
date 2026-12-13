@@ -141,7 +141,7 @@ static int is_game_monitor_need_detect_pkt(void)
 	}
 }
 
-static void detect_game_stream_info(struct sk_buff *skb)
+static void detect_game_stream_info(struct sk_buff *skb, struct net_device *dev)
 {
 	int send_msg[10] = {0};
 
@@ -152,9 +152,7 @@ static void detect_game_stream_info(struct sk_buff *skb)
 	struct sock *sk = NULL;
 	struct iphdr *iph = NULL;
 	struct nf_conn *ct = NULL;
-	struct net_device *dev = NULL;
 	enum ip_conntrack_info ctinfo;
-	const struct file *filp = NULL;
 
 	if (NULL == skb) {
 		return;
@@ -164,8 +162,27 @@ static void detect_game_stream_info(struct sk_buff *skb)
 		return;
 	}
 
-	dev = skb_dst(skb)->dev;
+	iph = ip_hdr(skb);
 
+	/* only udp is reported, leave everything else before the costly lookups */
+	if (iph->protocol != IPPROTO_UDP /* && iph->protocol != IPPROTO_TCP */) {
+		return;
+	}
+
+	sk = skb_to_full_sk(skb);
+
+	if (NULL == sk) {
+		return;
+	}
+
+	/* the owner set when the socket was created, no pointer chase through the file */
+	uid = sk->sk_uid.val;
+
+	if (!is_game_monitor_stream(uid)) {
+		return;
+	}
+
+	/* the uid matched, so only game packets reach the device and conntrack checks */
 	if (NULL == dev) {
 		return;
 	}
@@ -180,63 +197,37 @@ static void detect_game_stream_info(struct sk_buff *skb)
 		return;
 	}
 
-	sk = skb_to_full_sk(skb);
+	dstip = (unsigned char *)&iph->daddr;
+	srcip = (unsigned char *)&iph->saddr;
 
-	if (NULL == sk || NULL == sk->sk_socket) {
-		return;
-	}
+	send_msg[0] = uid;
+	send_msg[1] = iph->protocol;
 
-	filp = sk->sk_socket->file;
+	send_msg[2] = dstip[0];
+	send_msg[3] = dstip[1];
+	send_msg[4] = dstip[2];
+	send_msg[5] = dstip[3];
 
-	if (NULL == filp) {
-		return;
-	}
+	send_msg[6] = srcip[0];
+	send_msg[7] = srcip[1];
+	send_msg[8] = srcip[2];
+	send_msg[9] = srcip[3];
 
-	uid = filp->f_cred->fsuid.val;
+	if (ctinfo == IP_CT_NEW) {
+		/*send detect new game stream info to userspace*/
+		routerboost_genl_msg_send_to_user(ROUTERBOOST_MSG_REPORT_GAME_STREAM_INFO,
+						  (char *)send_msg, sizeof(send_msg));
 
-	if (!is_game_monitor_stream(uid)) {
-		return;
-	}
+	} else if (is_game_monitor_need_detect_pkt()) {
+		/*send the first DETECT_PKT_THRED pkt info to userspace*/
+		/*From these DETECT_PKT_THRED packets, statistics identify the game's main data stream*/
+		routerboost_genl_msg_send_to_user(ROUTERBOOST_MSG_REPORT_GAME_PKT_INFO,
+						  (char *)send_msg, sizeof(send_msg));
+		++detect_playing_pkt_cnt;
 
-	iph = ip_hdr(skb);
-
-	if (NULL == iph) {
-		return;
-	}
-
-	if (iph->protocol == IPPROTO_UDP /*|| iph->protocol == IPPROTO_TCP*/) {
-		dstip = (unsigned char *)&iph->daddr;
-		srcip = (unsigned char *)&iph->saddr;
-
-		send_msg[0] = uid;
-		send_msg[1] = iph->protocol;
-
-		send_msg[2] = dstip[0];
-		send_msg[3] = dstip[1];
-		send_msg[4] = dstip[2];
-		send_msg[5] = dstip[3];
-
-		send_msg[6] = srcip[0];
-		send_msg[7] = srcip[1];
-		send_msg[8] = srcip[2];
-		send_msg[9] = srcip[3];
-
-		if (ctinfo == IP_CT_NEW) {
-			/*send detect new game stream info to userspace*/
-			routerboost_genl_msg_send_to_user(ROUTERBOOST_MSG_REPORT_GAME_STREAM_INFO,
+		if (detect_playing_pkt_cnt == DETECT_PKT_THRED) {
+			routerboost_genl_msg_send_to_user(ROUTERBOOST_MSG_REPORT_GAME_PKT_INFO_FIN,
 							  (char *)send_msg, sizeof(send_msg));
-
-		} else if (is_game_monitor_need_detect_pkt()) {
-			/*send the first DETECT_PKT_THRED pkt info to userspace*/
-			/*From these DETECT_PKT_THRED packets, statistics identify the game's main data stream*/
-			routerboost_genl_msg_send_to_user(ROUTERBOOST_MSG_REPORT_GAME_PKT_INFO,
-							  (char *)send_msg, sizeof(send_msg));
-			++detect_playing_pkt_cnt;
-
-			if (detect_playing_pkt_cnt == DETECT_PKT_THRED) {
-				routerboost_genl_msg_send_to_user(ROUTERBOOST_MSG_REPORT_GAME_PKT_INFO_FIN,
-								  (char *)send_msg, sizeof(send_msg));
-			}
 		}
 	}
 }
@@ -245,7 +236,8 @@ static unsigned int routerboost_nf_output_hook_func(void *priv,
 		struct sk_buff *skb, const struct nf_hook_state *state)
 {
 	int ret = NF_ACCEPT;
-	detect_game_stream_info(skb);
+	/* at local out the resolved egress device is already in the hook state */
+	detect_game_stream_info(skb, state->out);
 	return ret;
 }
 
