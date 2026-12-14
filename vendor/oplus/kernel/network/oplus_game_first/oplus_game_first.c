@@ -424,23 +424,50 @@ static void oplus_game_first_handle_set_s_game_uid(struct nlattr *nla)
 }
 
 #if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_IRIS)
+/* these must match the declarations in oplus_routerboost.h, cfi compares the types */
+typedef void (*routerboost_uid_cb_t)(u32 uid);
 extern u32 routerboost_get_game_uid(void);
+extern void routerboost_register_game_uid_cb(routerboost_uid_cb_t cb);
 
 /*
  * Game Space tells routerboost which uid is the running game, for every
- * title, so take the uid from routerboost when it is available
+ * title. BATTLE_STATE can arrive before or after that message, so routerboost
+ * hands us each new uid, reading it at battle start could still return the
+ * previous game's uid
  */
-static void oplus_game_first_iris(void)
+static void oplus_game_first_iris_uid_cb(u32 uid)
 {
-	u32 uid = routerboost_get_game_uid();
+	if (READ_ONCE(s_game_uid) == uid) {
+		return;
+	}
 
+	WRITE_ONCE(s_game_uid, uid);
+	LOGK("game_first_iris s_game_uid = %u, GAME ON!", uid);
+}
+
+/* listen for new uids and pick up the one routerboost may already hold */
+static void oplus_game_first_iris_init(void)
+{
+	u32 uid;
+
+	routerboost_register_game_uid_cb(oplus_game_first_iris_uid_cb);
+
+	uid = routerboost_get_game_uid();
 	if (uid) {
-		WRITE_ONCE(s_game_uid, uid);
-		LOGK("game_first_iris s_game_uid = %u, GAME ON!", uid);
+		oplus_game_first_iris_uid_cb(uid);
 	}
 }
+
+static void oplus_game_first_iris_exit(void)
+{
+	routerboost_register_game_uid_cb(NULL);
+}
 #else
-static inline void oplus_game_first_iris(void)
+static inline void oplus_game_first_iris_init(void)
+{
+}
+
+static inline void oplus_game_first_iris_exit(void)
 {
 }
 #endif /* CONFIG_OPLUS_GAME_FIRST_IRIS */
@@ -457,7 +484,6 @@ static void oplus_game_first_handle_battle_state(struct nlattr *nla)
 		WRITE_ONCE(s_game_alive, OPLUS_TRUE);
 		WRITE_ONCE(s_last_tgid, 0);
 		WRITE_ONCE(s_last_pid, 0);
-		oplus_game_first_iris();
 	}
 
 	return;
@@ -826,12 +852,16 @@ static int __init oplus_game_first_init(void)
 		return ret;
 	}
 
+	oplus_game_first_iris_init();
+
 	printk("[oplus_game_first]: oplus_game_first_init, success");
 	return 0;
 }
 
 static void __exit oplus_game_first_exit(void)
 {
+	oplus_game_first_iris_exit();
+
 	/* stop the packet-path callbacks first: they call into netlink */
 	nf_unregister_net_hooks(&init_net, oplus_tx_class_netfilter_ops, ARRAY_SIZE(oplus_tx_class_netfilter_ops));
 	deinit_oplus_game_first_ctl();
