@@ -53,9 +53,47 @@ static char detect_ifname[10] = {0};
 static int detect_playing_pkt_cnt = 0;
 static int is_game_playing = 0;
 
+#if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_IRIS)
+static routerboost_uid_cb_t __rcu game_uid_cb;
+
+/* one listener is told about every new game uid, it must not sleep */
+void routerboost_register_game_uid_cb(routerboost_uid_cb_t cb)
+{
+	rcu_assign_pointer(game_uid_cb, cb);
+
+	/* wait for a running callback before the caller can go away */
+	if (!cb) {
+		synchronize_rcu();
+	}
+}
+EXPORT_SYMBOL_GPL(routerboost_register_game_uid_cb);
+
+static void routerboost_notify_game_uid(u32 uid)
+{
+	routerboost_uid_cb_t cb;
+
+	rcu_read_lock();
+	cb = rcu_dereference(game_uid_cb);
+	if (cb) {
+		cb(uid);
+	}
+	rcu_read_unlock();
+}
+#else
+static inline void routerboost_notify_game_uid(u32 uid)
+{
+}
+#endif /* CONFIG_OPLUS_GAME_FIRST_IRIS */
+
 void set_game_monitor_uid(u32 uid)
 {
-	detect_game_uid = uid;
+	WRITE_ONCE(detect_game_uid, uid);
+
+	/* 0 only switches detection off, it is not a new game */
+	if (uid) {
+		routerboost_notify_game_uid(uid);
+	}
+
 	debug("detect_game_uid = %d\n", detect_game_uid);
 }
 

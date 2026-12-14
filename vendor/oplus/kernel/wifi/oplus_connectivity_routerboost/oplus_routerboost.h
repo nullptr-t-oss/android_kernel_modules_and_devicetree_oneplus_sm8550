@@ -58,7 +58,9 @@ extern void set_game_monitor_uid(u32 uid);
 extern void set_game_monitor_wlan_index(u32 wlan_index);
 extern void set_game_playing_state(u32 is_game_playing);
 #if IS_ENABLED(CONFIG_OPLUS_GAME_FIRST_IRIS)
+typedef void (*routerboost_uid_cb_t)(u32 uid);
 extern u32 routerboost_get_game_uid(void);
+extern void routerboost_register_game_uid_cb(routerboost_uid_cb_t cb);
 #endif
 
 extern int routerboost_game_monitor_init(void);
