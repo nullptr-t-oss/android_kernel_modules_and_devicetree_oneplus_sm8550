@@ -3760,16 +3760,14 @@ static ssize_t plc_store(struct device *dev, struct device_attribute *attr, cons
 		return -EINVAL;
 	}
 
-	if (!chip->plc_support) {
-		return -EINVAL;
-	}
-
 	if (sscanf(buf, "%63[^=]=%d", key, &val) != 2) {
 		chg_err("buf %s error\n", buf);
 		return -EINVAL;
 	}
 
 	if (sysfs_streq("switch", key)) {
+		if (!chip->plc_support)
+			return -EINVAL;
 		if (strncmp(buf, "switch=1|callname=", 18) && strncmp(buf, "switch=0|callname=", 18)) {
 			chg_info("buf invalid: %s\n", buf);
 			return -EINVAL;

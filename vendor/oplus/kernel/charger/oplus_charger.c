@@ -6793,7 +6793,7 @@ int oplus_chg_parse_charger_dt(struct oplus_chg_chip *chip)
 
 	oplus_charger_parse_dec_cv(chip);
 
-	chip->plc_support = of_property_read_bool(node, "oplus,plc_support");
+	chip->plc_support = true;
 
 	chip->use_pm_power_off_with_hightemp = of_property_read_bool(node, "pm_power_off_with_hightemp");
 
