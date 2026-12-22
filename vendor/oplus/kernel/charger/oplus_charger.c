@@ -9022,7 +9022,7 @@ void oplus_chg_variables_reset(struct oplus_chg_chip *chip, bool in)
 			oplus_voocphy_clear_variables();
 		}
 	}
-	if (chip->plc_support && chip->mmi_fastchg) {
+	if (chip->plc_support) {
 		if (chip->charger_exist) {
 			chip->curr_plc_status = PLC_STATUS_DISABLE;
 			chip->plc_status = PLC_STATUS_DISABLE;
