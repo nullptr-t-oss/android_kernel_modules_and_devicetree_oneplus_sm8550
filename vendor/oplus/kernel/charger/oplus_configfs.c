@@ -3015,7 +3015,7 @@ static ssize_t protocol_type_show(struct device *dev,
 		(last_fast_chg_type != CHARGER_SUBTYPE_PD) &&
 		(last_fast_chg_type != CHARGER_SUBTYPE_QC) &&
 		oplus_quirks_keep_connect_status() == 1) ||
-		(chip->plc_support &&
+		(chip->plc_support && chip->charger_exist &&
 		(chip->curr_plc_status == PLC_STATUS_ENABLE || chip->plc_status == PLC_STATUS_WAIT)))
 		return sprintf(buf, "%d\n", last_fast_chg_type);
 
@@ -3107,7 +3107,7 @@ static ssize_t ui_power_show(struct device *dev,
 	}
 
 	if (((last_ui_power != 0) && oplus_quirks_keep_connect_status() == 1) ||
-		(chip->plc_support &&
+		(chip->plc_support && chip->charger_exist &&
 		(chip->curr_plc_status == PLC_STATUS_ENABLE || chip->plc_status == PLC_STATUS_WAIT)))
 		return sprintf(buf, "%u\n", last_ui_power);
 

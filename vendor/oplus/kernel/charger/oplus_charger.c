@@ -1144,7 +1144,7 @@ int oplus_battery_get_property(struct power_supply *psy, enum power_supply_prope
 					else
 						val->intval = chip->prop_status;
 				} else {
-					if (chip->plc_support &&
+					if (chip->plc_support && chip->charger_exist &&
 					   (chip->curr_plc_status == PLC_STATUS_ENABLE ||
 					    chip->plc_status == PLC_STATUS_WAIT) &&
 					    chip->prop_status != POWER_SUPPLY_STATUS_FULL) {
