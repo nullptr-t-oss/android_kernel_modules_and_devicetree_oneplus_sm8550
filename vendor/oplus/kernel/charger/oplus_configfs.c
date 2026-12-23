@@ -3780,6 +3780,9 @@ static ssize_t plc_store(struct device *dev, struct device_attribute *attr, cons
 			chip->curr_plc_status = PLC_STATUS_ENABLE;
 			enable_plc_status = PLC_STATUS_ENABLE;
 		} else {
+			chg_info("plc_store ignored: val=%d curr=%d plc=%d exist=%d\n",
+				      val, chip->curr_plc_status, chip->plc_status,
+					  chip->charger_exist);
 			return count;
 		}
 		oplus_plc_based_buck_setting(chip, enable_plc_status);

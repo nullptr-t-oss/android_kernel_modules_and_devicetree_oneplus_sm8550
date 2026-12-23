@@ -14551,12 +14551,15 @@ int oplus_plc_based_buck_setting(struct oplus_chg_chip *chip, int enable)
 				oplus_voocphy_set_chg_auto_mode(true);
 			}
 
-			if (!chip->charger_exist || chip->curr_plc_status == PLC_STATUS_NOT_ALLOW) {
+			if (!chip->charger_exist) {
 				chip->plc_status = PLC_STATUS_NOT_ALLOW;
+				chip->curr_plc_status = PLC_STATUS_NOT_ALLOW;
 				chg_info("enable=%d, plc_status=%d, mmi_chg=%d\n",
 					 enable, chip->plc_status, chip->mmi_chg);
 				return rc;
 			}
+			if (chip->curr_plc_status == PLC_STATUS_NOT_ALLOW)
+				chip->curr_plc_status = PLC_STATUS_ENABLE;
 		}
 		if (enable == PLC_STATUS_DISABLE && chip->plc_status == PLC_STATUS_WAIT) {
 			oplus_chg_track_upload_plc_chg_info(chip, 1);
@@ -14576,6 +14579,8 @@ int oplus_plc_based_buck_setting(struct oplus_chg_chip *chip, int enable)
 			msleep(8000);
 			if (chip->plc_status == PLC_STATUS_WAIT)
 				chip->plc_status = PLC_STATUS_DISABLE;
+			if (chip->curr_plc_status == PLC_STATUS_WAIT)
+				chip->curr_plc_status = chip->plc_status;
 		} else {
 			chip->plc_status = enable;
 		}
