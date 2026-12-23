@@ -9024,8 +9024,13 @@ void oplus_chg_variables_reset(struct oplus_chg_chip *chip, bool in)
 	}
 	if (chip->plc_support) {
 		if (chip->charger_exist) {
-			chip->curr_plc_status = PLC_STATUS_DISABLE;
-			chip->plc_status = PLC_STATUS_DISABLE;
+			if (!chip->mmi_chg && !chip->mmi_fastchg) {
+				chip->curr_plc_status = PLC_STATUS_ENABLE;
+				chip->plc_status = PLC_STATUS_ENABLE;
+			} else {
+				chip->curr_plc_status = PLC_STATUS_DISABLE;
+				chip->plc_status = PLC_STATUS_DISABLE;
+			}
 		} else {
 			chip->curr_plc_status = PLC_STATUS_NOT_ALLOW;
 			chip->plc_status = PLC_STATUS_NOT_ALLOW;
@@ -14526,6 +14531,13 @@ int oplus_plc_based_buck_setting(struct oplus_chg_chip *chip, int enable)
 		schedule_delayed_work(&chip->plc_disable_wait_work, msecs_to_jiffies(PLC_DISABLE_WAIT_DELAY));
 	} else {
 		if ((chip->plc_status == PLC_STATUS_DISABLE) && (enable == PLC_STATUS_ENABLE)) {
+			if (!chip->charger_exist) {
+				chip->plc_status = PLC_STATUS_NOT_ALLOW;
+				chip->curr_plc_status = PLC_STATUS_NOT_ALLOW;
+				chg_info("enable=%d, plc_status=%d, mmi_chg=%d\n",
+					      enable, chip->plc_status, chip->mmi_chg);
+				return rc;
+			}
 			chip->total_time = 0;
 			oplus_chg_track_upload_plc_chg_info(chip, 0);
 			chip->mmi_chg = 0;
@@ -14549,14 +14561,6 @@ int oplus_plc_based_buck_setting(struct oplus_chg_chip *chip, int enable)
 			oplus_chg_turn_off_charging(chip);
 			if (oplus_voocphy_get_bidirect_cp_support() && chip->chg_ops->check_chrdet_status()) {
 				oplus_voocphy_set_chg_auto_mode(true);
-			}
-
-			if (!chip->charger_exist) {
-				chip->plc_status = PLC_STATUS_NOT_ALLOW;
-				chip->curr_plc_status = PLC_STATUS_NOT_ALLOW;
-				chg_info("enable=%d, plc_status=%d, mmi_chg=%d\n",
-					 enable, chip->plc_status, chip->mmi_chg);
-				return rc;
 			}
 			if (chip->curr_plc_status == PLC_STATUS_NOT_ALLOW)
 				chip->curr_plc_status = PLC_STATUS_ENABLE;
