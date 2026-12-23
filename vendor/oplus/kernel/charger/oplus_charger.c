@@ -805,7 +805,7 @@ int oplus_ac_get_property(struct power_supply *psy, enum power_supply_property p
 		if ((oplus_vooc_get_fastchg_started() == true) || (oplus_vooc_get_fastchg_to_normal() == true) ||
 		    (oplus_vooc_get_fastchg_to_warm() == true) || (oplus_vooc_get_fastchg_dummy_started() == true) ||
 		    (oplus_vooc_get_adapter_update_status() == ADAPTER_FW_NEED_UPDATE) ||
-		    (oplus_vooc_get_btb_temp_over() == true) || chip->mmi_fastchg == 0 ||
+		    (oplus_vooc_get_btb_temp_over() == true) ||
 		    oplus_quirks_keep_connect_status()) {
 			chip->ac_online = true;
 		} else {
@@ -1144,7 +1144,7 @@ int oplus_battery_get_property(struct power_supply *psy, enum power_supply_prope
 					else
 						val->intval = chip->prop_status;
 				} else {
-					if (chip->plc_support &&
+					if (chip->plc_support && chip->charger_exist &&
 					   (chip->curr_plc_status == PLC_STATUS_ENABLE ||
 					    chip->plc_status == PLC_STATUS_WAIT) &&
 					    chip->prop_status != POWER_SUPPLY_STATUS_FULL) {
@@ -6793,7 +6793,7 @@ int oplus_chg_parse_charger_dt(struct oplus_chg_chip *chip)
 
 	oplus_charger_parse_dec_cv(chip);
 
-	chip->plc_support = of_property_read_bool(node, "oplus,plc_support");
+	chip->plc_support = true;
 
 	chip->use_pm_power_off_with_hightemp = of_property_read_bool(node, "pm_power_off_with_hightemp");
 
@@ -9022,10 +9022,15 @@ void oplus_chg_variables_reset(struct oplus_chg_chip *chip, bool in)
 			oplus_voocphy_clear_variables();
 		}
 	}
-	if (chip->plc_support && chip->mmi_fastchg) {
+	if (chip->plc_support) {
 		if (chip->charger_exist) {
-			chip->curr_plc_status = PLC_STATUS_DISABLE;
-			chip->plc_status = PLC_STATUS_DISABLE;
+			if (!chip->mmi_chg && !chip->mmi_fastchg) {
+				chip->curr_plc_status = PLC_STATUS_ENABLE;
+				chip->plc_status = PLC_STATUS_ENABLE;
+			} else {
+				chip->curr_plc_status = PLC_STATUS_DISABLE;
+				chip->plc_status = PLC_STATUS_DISABLE;
+			}
 		} else {
 			chip->curr_plc_status = PLC_STATUS_NOT_ALLOW;
 			chip->plc_status = PLC_STATUS_NOT_ALLOW;
@@ -14526,6 +14531,13 @@ int oplus_plc_based_buck_setting(struct oplus_chg_chip *chip, int enable)
 		schedule_delayed_work(&chip->plc_disable_wait_work, msecs_to_jiffies(PLC_DISABLE_WAIT_DELAY));
 	} else {
 		if ((chip->plc_status == PLC_STATUS_DISABLE) && (enable == PLC_STATUS_ENABLE)) {
+			if (!chip->charger_exist) {
+				chip->plc_status = PLC_STATUS_NOT_ALLOW;
+				chip->curr_plc_status = PLC_STATUS_NOT_ALLOW;
+				chg_info("enable=%d, plc_status=%d, mmi_chg=%d\n",
+					      enable, chip->plc_status, chip->mmi_chg);
+				return rc;
+			}
 			chip->total_time = 0;
 			oplus_chg_track_upload_plc_chg_info(chip, 0);
 			chip->mmi_chg = 0;
@@ -14550,6 +14562,8 @@ int oplus_plc_based_buck_setting(struct oplus_chg_chip *chip, int enable)
 			if (oplus_voocphy_get_bidirect_cp_support() && chip->chg_ops->check_chrdet_status()) {
 				oplus_voocphy_set_chg_auto_mode(true);
 			}
+			if (chip->curr_plc_status == PLC_STATUS_NOT_ALLOW)
+				chip->curr_plc_status = PLC_STATUS_ENABLE;
 		}
 		if (enable == PLC_STATUS_DISABLE && chip->plc_status == PLC_STATUS_WAIT) {
 			oplus_chg_track_upload_plc_chg_info(chip, 1);
@@ -14566,9 +14580,11 @@ int oplus_plc_based_buck_setting(struct oplus_chg_chip *chip, int enable)
 			if (oplus_chg_get_voocphy_support() == ADSP_VOOCPHY) {
 				oplus_adsp_voocphy_turn_on();
 			}
-			msleep(8000);
+			msleep(3000);
 			if (chip->plc_status == PLC_STATUS_WAIT)
 				chip->plc_status = PLC_STATUS_DISABLE;
+			if (chip->curr_plc_status == PLC_STATUS_WAIT)
+				chip->curr_plc_status = chip->plc_status;
 		} else {
 			chip->plc_status = enable;
 		}

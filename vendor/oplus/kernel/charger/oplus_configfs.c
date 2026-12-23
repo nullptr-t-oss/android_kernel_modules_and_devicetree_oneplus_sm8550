@@ -3015,7 +3015,7 @@ static ssize_t protocol_type_show(struct device *dev,
 		(last_fast_chg_type != CHARGER_SUBTYPE_PD) &&
 		(last_fast_chg_type != CHARGER_SUBTYPE_QC) &&
 		oplus_quirks_keep_connect_status() == 1) ||
-		(chip->plc_support &&
+		(chip->plc_support && chip->charger_exist &&
 		(chip->curr_plc_status == PLC_STATUS_ENABLE || chip->plc_status == PLC_STATUS_WAIT)))
 		return sprintf(buf, "%d\n", last_fast_chg_type);
 
@@ -3107,7 +3107,7 @@ static ssize_t ui_power_show(struct device *dev,
 	}
 
 	if (((last_ui_power != 0) && oplus_quirks_keep_connect_status() == 1) ||
-		(chip->plc_support &&
+		(chip->plc_support && chip->charger_exist &&
 		(chip->curr_plc_status == PLC_STATUS_ENABLE || chip->plc_status == PLC_STATUS_WAIT)))
 		return sprintf(buf, "%u\n", last_ui_power);
 
@@ -3760,16 +3760,14 @@ static ssize_t plc_store(struct device *dev, struct device_attribute *attr, cons
 		return -EINVAL;
 	}
 
-	if (!chip->plc_support) {
-		return -EINVAL;
-	}
-
 	if (sscanf(buf, "%63[^=]=%d", key, &val) != 2) {
 		chg_err("buf %s error\n", buf);
 		return -EINVAL;
 	}
 
 	if (sysfs_streq("switch", key)) {
+		if (!chip->plc_support)
+			return -EINVAL;
 		if (strncmp(buf, "switch=1|callname=", 18) && strncmp(buf, "switch=0|callname=", 18)) {
 			chg_info("buf invalid: %s\n", buf);
 			return -EINVAL;
@@ -3782,6 +3780,9 @@ static ssize_t plc_store(struct device *dev, struct device_attribute *attr, cons
 			chip->curr_plc_status = PLC_STATUS_ENABLE;
 			enable_plc_status = PLC_STATUS_ENABLE;
 		} else {
+			chg_info("plc_store ignored: val=%d curr=%d plc=%d exist=%d\n",
+				      val, chip->curr_plc_status, chip->plc_status,
+					  chip->charger_exist);
 			return count;
 		}
 		oplus_plc_based_buck_setting(chip, enable_plc_status);
