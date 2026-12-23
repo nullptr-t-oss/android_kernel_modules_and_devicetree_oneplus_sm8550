@@ -14576,7 +14576,7 @@ int oplus_plc_based_buck_setting(struct oplus_chg_chip *chip, int enable)
 			if (oplus_chg_get_voocphy_support() == ADSP_VOOCPHY) {
 				oplus_adsp_voocphy_turn_on();
 			}
-			msleep(8000);
+			msleep(3000);
 			if (chip->plc_status == PLC_STATUS_WAIT)
 				chip->plc_status = PLC_STATUS_DISABLE;
 			if (chip->curr_plc_status == PLC_STATUS_WAIT)
