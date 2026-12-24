@@ -573,6 +573,48 @@ static struct platform_driver mm_config_driver = {
 	},
 };
 
+static void __mm_config_init_default(const char *name,
+				     unsigned long disable_bit,
+				     size_t cfg_size,
+				     void (*seq_show)(struct seq_file *,
+						      struct config_data *))
+{
+	bool *enable;
+	struct config_data *data;
+
+	enable = oplus_read_mm_config(name);
+	if (enable) {
+		if (!oplus_test_mm_feature_disable(disable_bit))
+			*enable = true;
+		return;
+	}
+
+	enable = kzalloc(cfg_size, GFP_KERNEL);
+	data = kzalloc(sizeof(*data), GFP_KERNEL);
+	if (!enable || !data) {
+		kfree(enable);
+		kfree(data);
+		return;
+	}
+
+	*enable = !oplus_test_mm_feature_disable(disable_bit);
+	data->module_name = name;
+	INIT_LIST_HEAD(&data->list);
+	data->private = enable;
+	data->seq_show = seq_show;
+	list_add_tail(&data->list, &config_list);
+}
+
+static void oplus_mm_config_init_defaults(void)
+{
+	__mm_config_init_default(module_name_ezreclaimd, COMFD1_EZRECLAIMD,
+				 sizeof(struct config_ezreclaimd),
+				 config_ezreclaimd_show);
+	__mm_config_init_default(module_name_mglru_opt, COMFD1_MGLRU_OPT,
+				 sizeof(struct config_oplus_bsp_mglru_opt),
+				 config_mglru_opt_show);
+}
+
 int mm_config_init(struct proc_dir_entry *root)
 {
 	int ret;
@@ -589,6 +631,8 @@ int mm_config_init(struct proc_dir_entry *root)
 		osvelte_loge("failed to register\n");
 		return ret;
 	}
+
+	oplus_mm_config_init_defaults();
 
 	proc_create("config", 0444, root, &config_list_proc_ops);
 	return 0;
