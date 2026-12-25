@@ -33,6 +33,7 @@
 #include <linux/uio.h>
 #include <linux/version.h>
 #include <linux/seq_file.h>
+#include <generated/utsrelease.h>
 
 #include <asm/ioctls.h>
 
@@ -787,8 +788,9 @@ out_free_buffer:
 
 static int info_show(struct seq_file *m, void *unused)
 {
-	seq_printf(m, "%s version v%d.%d.%d based on kernel-5.10\n",
-		   DEV_NAME, OSVELTE_MAJOR, OSVELTE_MINOR, OSVELTE_PATCH_NUM);
+	seq_printf(m, "%s version v%d.%d.%d based on %s\n",
+		   DEV_NAME, OSVELTE_MAJOR, OSVELTE_MINOR, OSVELTE_PATCH_NUM,
+		   UTS_RELEASE);
 	if (OSVELTE_FEATURE_USE_HASHLIST)
 		seq_printf(m, "hash_data_size: %zu\n",
 			   proc_memstat_fd_data_size());
@@ -826,6 +828,7 @@ static const char * const bg_kthread_comm[] = {
 	/* no support numa for now */
 	"kswapd0",
 	"kcompactd0",
+	"kshrink_slabd",
 };
 
 static void iter_kthread_and_show(struct seq_file *s,
