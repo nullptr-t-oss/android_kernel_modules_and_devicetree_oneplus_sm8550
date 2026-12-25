@@ -53,33 +53,7 @@ unsigned long cmdline_mm_reserved_1;
 static LIST_HEAD(config_list);
 static int read_ram_gb(void)
 {
-	int ram = -1;
-	unsigned long total = sys_totalram();
-
-	if (kasan_enabled()) {
-		osvelte_logi("kasan enabled, add 1/8 to total\n");
-		total = total / 7 * 8;
-	}
-
-	if (total < MEM_1GB)
-		ram = RAM_1GB;
-	else if (total < MEM_2GB)
-		ram = RAM_2GB;
-	else if (total < MEM_3GB)
-		ram = RAM_3GB;
-	else if (total < MEM_4GB)
-		ram = RAM_4GB;
-	else if (total < MEM_6GB)
-		ram = RAM_6GB;
-	else if (total < MEM_8GB)
-		ram = RAM_8GB;
-	else if (total < MEM_12GB)
-		ram = RAM_12GB;
-	else if (total < MEM_16GB)
-		ram = RAM_16GB;
-	else if (total < MEM_24GB)
-		ram = RAM_24GB;
-	return ram;
+	return RAM_16GB;
 }
 
 static void config_boost_pool_show(struct seq_file *m, struct config_data *cd)
@@ -573,18 +547,22 @@ static struct platform_driver mm_config_driver = {
 	},
 };
 
+#define COMFD1_NONE (~0UL)
+
 static void __mm_config_init_default(const char *name,
 				     unsigned long disable_bit,
 				     size_t cfg_size,
 				     void (*seq_show)(struct seq_file *,
 						      struct config_data *))
 {
+	bool disabled = (disable_bit != COMFD1_NONE) &&
+					oplus_test_mm_feature_disable(disable_bit);
 	bool *enable;
 	struct config_data *data;
 
 	enable = oplus_read_mm_config(name);
 	if (enable) {
-		if (!oplus_test_mm_feature_disable(disable_bit))
+		if (!disabled)
 			*enable = true;
 		return;
 	}
@@ -597,7 +575,7 @@ static void __mm_config_init_default(const char *name,
 		return;
 	}
 
-	*enable = !oplus_test_mm_feature_disable(disable_bit);
+	*enable = !disabled;
 	data->module_name = name;
 	INIT_LIST_HEAD(&data->list);
 	data->private = enable;
@@ -607,12 +585,35 @@ static void __mm_config_init_default(const char *name,
 
 static void oplus_mm_config_init_defaults(void)
 {
+	struct config_oplus_bsp_uxmem_opt *uxmem_cfg;
+
 	__mm_config_init_default(module_name_ezreclaimd, COMFD1_EZRECLAIMD,
 				 sizeof(struct config_ezreclaimd),
 				 config_ezreclaimd_show);
 	__mm_config_init_default(module_name_mglru_opt, COMFD1_MGLRU_OPT,
 				 sizeof(struct config_oplus_bsp_mglru_opt),
 				 config_mglru_opt_show);
+	__mm_config_init_default(module_name_kcompressed, COMFD1_NONE,
+				 sizeof(struct config_kcompressed),
+				 config_kcompressed_show);
+	__mm_config_init_default(module_name_frr, COMFD1_FRR,
+				 sizeof(struct config_frr),
+				 config_frr_show);
+	__mm_config_init_default(module_name_boost_pool, COMFD1_NONE,
+				 sizeof(struct config_oplus_boost_pool),
+				 config_boost_pool_show);
+	__mm_config_init_default(module_name_zram_opt, COMFD1_NONE,
+				 sizeof(struct config_oplus_bsp_zram_opt),
+				 config_zram_opt_show);
+	__mm_config_init_default(module_name_uxmem_opt, COMFD1_NONE,
+				 sizeof(struct config_oplus_bsp_uxmem_opt),
+				 config_uxmem_opt_show);
+
+	uxmem_cfg = oplus_read_mm_config(module_name_uxmem_opt);
+	if (uxmem_cfg) {
+		uxmem_cfg->page_pool_order0_mb = 96;
+		uxmem_cfg->page_pool_order1_mb = 8;
+	}
 }
 
 int mm_config_init(struct proc_dir_entry *root)
