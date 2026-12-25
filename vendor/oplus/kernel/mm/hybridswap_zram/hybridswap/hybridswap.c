@@ -2017,8 +2017,8 @@ void zram_lru_add_tail(struct zram *zram, u32 index, struct mem_cgroup *mcg)
 		log_err("NULL stat\n");
 		return;
 	}
-	if (!zram) {
-		log_err("NULL zram\n");
+	if (!zram || !zram->hs_swap) {
+		log_err("NULL zram or hs_swap\n");
 		return;
 	}
 	if (!mcg || !MEMCGRP_ITEM(mcg, zram) || !MEMCGRP_ITEM(mcg, zram)->hs_swap) {
@@ -2079,11 +2079,10 @@ void zram_lru_del(struct zram *zram, u32 index)
 		return;
 
 	size = zram_get_obj_size(zram, index);
-	zram_set_memcg(zram, index, 0);
-
 	hs_list_del(obj_idx(zram->hs_swap, index),
 		    mcg_idx(zram->hs_swap, mcg->id.id),
 		    zram->hs_swap->obj_table);
+	zram_set_memcg(zram, index, 0);
 
 	atomic64_sub(size, &MEMCGRP_ITEM(mcg, zram_stored_size));
 	atomic64_dec(&MEMCGRP_ITEM(mcg, zram_page_size));
@@ -2096,8 +2095,8 @@ void zram_rmap_insert(struct zram *zram, u32 index)
 	unsigned long eswpentry;
 	u32 ext_id;
 
-	if (!zram) {
-		log_err("NULL zram\n");
+	if (!zram || !zram->hs_swap) {
+		log_err("NULL zram or hs_swap\n");
 		return;
 	}
 	if (index >= (u32)zram->hs_swap->nr_objs) {
@@ -2117,8 +2116,8 @@ void zram_rmap_erase(struct zram *zram, u32 index)
 	unsigned long eswpentry;
 	u32 ext_id;
 
-	if (!zram) {
-		log_err("NULL zram\n");
+	if (!zram || !zram->hs_swap) {
+		log_err("NULL zram or hs_swap\n");
 		return;
 	}
 	if (index >= (u32)zram->hs_swap->nr_objs) {
@@ -3567,8 +3566,8 @@ void hybridswap_memcg_deinit(struct mem_cgroup *mcg)
 void hybridswap_zram_lru_add(struct zram *zram,
 			     u32 index, struct mem_cgroup *memcg)
 {
-	if (!zram) {
-		log_err("NULL zram\n");
+	if (!zram || !zram->hs_swap) {
+		log_err("NULL zram or hs_swap\n");
 		return;
 	}
 	if (index >= (u32)zram->hs_swap->nr_objs) {
@@ -3587,8 +3586,8 @@ void hybridswap_zram_lru_del(struct zram *zram, u32 index)
 		log_err("NULL stat\n");
 		return;
 	}
-	if (!zram) {
-		log_err("NULL zram\n");
+	if (!zram || !zram->hs_swap) {
+		log_err("NULL zram or hs_swap\n");
 		return;
 	}
 	if (index >= (u32)zram->hs_swap->nr_objs) {
