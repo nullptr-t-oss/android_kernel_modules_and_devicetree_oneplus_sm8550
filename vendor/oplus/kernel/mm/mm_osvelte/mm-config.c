@@ -66,7 +66,7 @@ static void config_boost_pool_show(struct seq_file *m, struct config_data *cd)
 
 static void parse_boost_pool_dt(struct device_node *root)
 {
-	struct config_oplus_bsp_uxmem_opt *config;
+	struct config_oplus_boost_pool *config;
 	struct config_data *data;
 	struct device_node *node;
 	const char *name = module_name_boost_pool;
