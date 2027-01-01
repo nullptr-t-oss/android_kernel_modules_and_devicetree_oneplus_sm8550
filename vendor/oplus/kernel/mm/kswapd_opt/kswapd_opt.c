@@ -45,8 +45,8 @@ static bool is_digit_str(const char *str)
 #endif
 
 #if IS_ENABLED(CONFIG_ALLOC_ADJUST_FLAGS)
-DEFINE_STATIC_KEY_FALSE(alloc_adjust_enable);
-static bool g_alloc_adjust_enabled = false;
+DEFINE_STATIC_KEY_TRUE(alloc_adjust_enable);
+static bool g_alloc_adjust_enabled = true;
 static struct proc_dir_entry *alloc_adjust_ctrl_entry;
 
 static int alloc_adjust_ctrl_show(struct seq_file *m, void *v)
@@ -122,7 +122,7 @@ static void create_alloc_adjust_ctrl_proc(void)
 			0660, root_dir_entry, &proc_alloc_adjust_ctrl_ops);
 
 	if (!alloc_adjust_ctrl_entry)
-		pr_err("kswapd_debug_proc create failed, ENOMEM\n");
+		pr_err("alloc_adjust_ctrl_proc create failed, ENOMEM\n");
 }
 
 static void remove_alloc_adjust_ctrl_proc(void)

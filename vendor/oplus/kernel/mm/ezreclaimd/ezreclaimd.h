@@ -182,6 +182,6 @@ extern bool ezr_display_off(void);
 extern unsigned int ezr_min_avail_buffers_value(void);
 extern unsigned int ezr_high_avail_buffers_value(void);
 extern bool ezr_swapd_pasue(void);
-extern ezr_set_swapd_pid(pid_t pid);
+extern void ezr_set_swapd_pid(pid_t pid);
 extern void ezr_register_nr_pages(atomic_t *nr);
 #endif /* __EZRERECLAIM_H */

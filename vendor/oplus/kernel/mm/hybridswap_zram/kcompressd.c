@@ -384,7 +384,7 @@ int kcompressd_init(void)
 	}
 
 	config = oplus_read_mm_config(module_name_kcompressed);
-	if (!config || !config->enable) {
+	if (config && !config->enable) {
 		pr_info("%s is disabled in config\n", module_name_kcompressed);
 		return 0;
 	}

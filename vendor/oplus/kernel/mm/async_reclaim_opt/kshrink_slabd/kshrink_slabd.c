@@ -25,6 +25,7 @@ extern unsigned long shrink_slab(gfp_t gfp_mask, int nid,
 static int kshrink_slabd_pid;
 static struct task_struct *shrink_slabd_tsk = NULL;
 static bool async_shrink_slabd_setup = false;
+#define FILE_CACHE_LOW_LIMIT ((SZ_256M) / PAGE_SIZE) /* 256m */
 
 wait_queue_head_t shrink_slabd_wait;
 
@@ -59,6 +60,14 @@ static DEFINE_MUTEX(async_shrink_slab_mutex);
 static bool is_shrink_slabd_task(struct task_struct *tsk)
 {
 	return tsk->pid == kshrink_slabd_pid;
+}
+
+static bool file_and_cache_is_low(void)
+{
+	long nr_file = global_node_page_state(NR_ACTIVE_FILE) +
+				   global_node_page_state(NR_INACTIVE_FILE);
+
+	return nr_file < FILE_CACHE_LOW_LIMIT;
 }
 
 bool wakeup_shrink_slabd(gfp_t gfp_mask, int nid,
@@ -183,7 +192,7 @@ void should_shrink_async(void *data, gfp_t gfp_mask, int nid,
 		return;
 	}
 
-	if (is_shrink_slabd_task(current)) {
+	if (is_shrink_slabd_task(current) || file_and_cache_is_low()) {
 		*bypass = false;
 	} else {
 		*bypass = wakeup_shrink_slabd(gfp_mask, nid, memcg, priority);

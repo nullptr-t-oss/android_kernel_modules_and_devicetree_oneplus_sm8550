@@ -748,14 +748,7 @@ static int __init uxmem_opt_init(void)
 	int ret = 0;
 
 #if IS_ENABLED(CONFIG_OPLUS_FEATURE_MM_OSVELTE)
-	struct config_ezreclaimd *config_ezr;
 	struct config_oplus_bsp_uxmem_opt *config;
-
-	config_ezr = oplus_read_mm_config(module_name_ezreclaimd);
-	if (config_ezr && config_ezr->enable) {
-		pr_info("uxmem is disabled by ezreclaimd\n");
-		return 0;
-	}
 
 	config = oplus_read_mm_config(module_name_uxmem_opt);
 	if (config && !config->enable) {

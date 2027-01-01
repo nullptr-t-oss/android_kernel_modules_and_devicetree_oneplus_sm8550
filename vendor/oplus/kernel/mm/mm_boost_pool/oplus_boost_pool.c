@@ -672,7 +672,7 @@ static ssize_t dynamic_boost_pool_proc_write(struct file *file,
 	struct dynamic_boost_pool *boost_pool = PDE_DATA(file_inode(file));
 
 	if (IS_ERR_OR_NULL(boost_pool)) {
-		pr_err("%s: boost pool is NULL.\n");
+		pr_err("%s: boost pool is NULL.\n", current->comm);
 		return -EFAULT;
 	}
 
@@ -717,7 +717,7 @@ static ssize_t dynamic_boost_pool_proc_write(struct file *file,
 		wake_up_interruptible(&boost_pool->prefill_waitq);
 		mutex_unlock(&boost_pool->prefill_mutex);
 	} else {
-		pr_err("%s: prefill already running. \n");
+		pr_err("%s: prefill already running. \n", current->comm);
 		return -EBUSY;
 	}
 
@@ -756,7 +756,7 @@ static ssize_t dynamic_boost_pool_pages_proc_write(struct file *file,
 	struct dynamic_boost_pool *boost_pool = PDE_DATA(file_inode(file));
 
 	if (IS_ERR_OR_NULL(boost_pool)) {
-		pr_err("%s: boost pool is NULL.\n");
+		pr_err("%s: boost pool is NULL.\n", current->comm);
 		return -EFAULT;
 	}
 
