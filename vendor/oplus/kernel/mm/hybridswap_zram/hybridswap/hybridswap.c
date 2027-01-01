@@ -2322,6 +2322,9 @@ static void hybridswap_life_protect_ctrl_work(struct work_struct *work)
 	struct timespec64 ts;
 	struct hybridswap_stat *stat = hybridswap_get_stat_obj();
 
+	if (unlikely(!stat))
+		return;
+
 	ktime_get_real_ts64(&ts);
 	time64_to_tm(ts.tv_sec - sys_tz.tz_minuteswest * 60, 0, &tm);
 
@@ -2514,11 +2517,15 @@ static bool hybridswap_global_setting_init(struct zram *zram)
 
 void hybridswap_global_setting_deinit(void)
 {
-	destroy_workqueue(global_settings.reclaim_wq);
+	del_timer_sync(&global_settings.lpc_timer);
+	cancel_work_sync(&global_settings.lpc_work);
+	if (global_settings.reclaim_wq) {
+		destroy_workqueue(global_settings.reclaim_wq);
+		global_settings.reclaim_wq = NULL;
+	}
 	hybridswap_free(global_settings.stat);
 	global_settings.stat = NULL;
 	global_settings.zram = NULL;
-	global_settings.reclaim_wq = NULL;
 }
 
 struct workqueue_struct *hybridswap_get_reclaim_workqueue(void)
